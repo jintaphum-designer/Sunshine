@@ -545,21 +545,21 @@ TEST(ConfigFitPicture, HonorsProjectorMarginsAndAspectRatio) {
   config::video.projector = {0, 0, 0, 0, 0, 100, 100};
   auto placement = config::fit_picture(1280.0f, 720.0f, 1920.0f, 1080.0f);
   EXPECT_FLOAT_EQ(placement.scalar, 1280.0f / 1920.0f);
-  EXPECT_FLOAT_EQ(placement.offset_x, 0.0f);
-  EXPECT_FLOAT_EQ(placement.offset_y, 0.0f);
+  EXPECT_NEAR(placement.offset_x, 0.0f, 0.001f);
+  EXPECT_NEAR(placement.offset_y, 0.0f, 0.001f);
   EXPECT_FALSE(config::projector_color_adjusted());
 
   // Top and bottom margins shrink the picture and center it horizontally in the free area
   config::video.projector = {0, 0, 20, 5, 0, 100, 100};
   placement = config::fit_picture(1280.0f, 720.0f, 1920.0f, 1080.0f);
   EXPECT_FLOAT_EQ(placement.scalar, 540.0f / 1080.0f);
-  EXPECT_FLOAT_EQ(placement.offset_y, 144.0f);
-  EXPECT_FLOAT_EQ(placement.offset_x, 160.0f);
+  EXPECT_NEAR(placement.offset_y, 144.0f, 0.001f);
+  EXPECT_NEAR(placement.offset_x, 160.0f, 0.001f);
 
   // Out-of-range margins are clamped to 45%
   config::video.projector = {90, 0, 0, 0, 0, 100, 100};
   placement = config::fit_picture(1000.0f, 1000.0f, 1000.0f, 1000.0f);
-  EXPECT_FLOAT_EQ(placement.offset_x, 450.0f);
+  EXPECT_NEAR(placement.offset_x, 450.0f, 0.001f);
   EXPECT_FLOAT_EQ(placement.scalar, 0.55f);
 
   config::video.projector.contrast = 120;

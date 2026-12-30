@@ -1723,11 +1723,12 @@ namespace config {
       return {left, top, 1.0f};
     }
 
-    // Preserve aspect ratio and center the picture inside the area left free by the margins
+    // Preserve aspect ratio and center the picture inside the area left free by the margins.
+    // Fused multiply-add (ARM64) can leave a tiny negative remainder, so the free space is clamped to zero.
     const float scalar = std::min(avail_width / in_width, avail_height / in_height);
     return {
-      left + (avail_width - in_width * scalar) / 2.0f,
-      top + (avail_height - in_height * scalar) / 2.0f,
+      left + std::max(0.0f, avail_width - in_width * scalar) / 2.0f,
+      top + std::max(0.0f, avail_height - in_height * scalar) / 2.0f,
       scalar,
     };
   }
