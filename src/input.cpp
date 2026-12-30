@@ -23,6 +23,7 @@ extern "C" {
 #include <string>
 #include <string_view>
 #include <thread>
+#include <tuple>
 #include <unordered_map>
 
 // lib includes
@@ -882,16 +883,21 @@ namespace input {
     auto offsetX = touch_port.client_offsetX;
     auto offsetY = touch_port.client_offsetY;
 
-    x = std::clamp(x, offsetX, (size.first * scalarX) - offsetX);
-    y = std::clamp(y, offsetY, (size.second * scalarY) - offsetY);
+    if (touch_port.capture_width > 0.0f && touch_port.capture_height > 0.0f) {
+      // Follow the projector margins and corners, which can change while streaming
+      std::tie(x, y) = config::frame_to_capture(x, y, touch_port.width, touch_port.height, touch_port.capture_width, touch_port.capture_height);
+    } else {
+      x = std::clamp(x, offsetX, (size.first * scalarX) - offsetX);
+      y = std::clamp(y, offsetY, (size.second * scalarY) - offsetY);
 
-    /*
-    x and y here below have the coordinates of the surface of the streaming resolution,
-    and are dependent on how that comes configured from the client (scalar_inv is calculated
-    from the proportion of that and the device's **physical** size).
-    */
-    x = (x - offsetX) * touch_port.scalar_inv;
-    y = (y - offsetY) * touch_port.scalar_inv;
+      /*
+      x and y here below have the coordinates of the surface of the streaming resolution,
+      and are dependent on how that comes configured from the client (scalar_inv is calculated
+      from the proportion of that and the device's **physical** size).
+      */
+      x = (x - offsetX) * touch_port.scalar_inv;
+      y = (y - offsetY) * touch_port.scalar_inv;
+    }
 
     /*
     This final operation is a bit weird and has been brought about with lots of trial and error. A better
@@ -1484,8 +1490,11 @@ namespace input {
    * @return The monitor-local touch port, or std::nullopt if dimensions are invalid.
    */
   std::optional<platf::touch_port_t> monitor_touch_port(const input::touch_port_t &touch_port, std::pair<float, float> &coords) {
-    const float monitor_logical_w = ((touch_port.width - 2.0f * touch_port.client_offsetX) * touch_port.scalar_inv) / touch_port.scalar_tpcoords;
-    const float monitor_logical_h = ((touch_port.height - 2.0f * touch_port.client_offsetY) * touch_port.scalar_inv) / touch_port.scalar_tpcoords;
+    const bool has_capture_size = touch_port.capture_width > 0.0f && touch_port.capture_height > 0.0f;
+    const float monitor_w = has_capture_size ? touch_port.capture_width : (touch_port.width - 2.0f * touch_port.client_offsetX) * touch_port.scalar_inv;
+    const float monitor_h = has_capture_size ? touch_port.capture_height : (touch_port.height - 2.0f * touch_port.client_offsetY) * touch_port.scalar_inv;
+    const float monitor_logical_w = monitor_w / touch_port.scalar_tpcoords;
+    const float monitor_logical_h = monitor_h / touch_port.scalar_tpcoords;
     if (monitor_logical_w <= 0.0f || monitor_logical_h <= 0.0f) {
       BOOST_LOG(warning) << "Ignoring touch/pen input due to invalid logical touch dimensions"sv;
       return std::nullopt;

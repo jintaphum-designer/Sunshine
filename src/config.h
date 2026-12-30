@@ -12,10 +12,12 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 // local includes
 #include "nvenc/nvenc_config.h"
+#include "projector.h"
 #include "string_hash.h"
 
 namespace config {
@@ -97,6 +99,7 @@ namespace config {
       int brightness;  ///< Brightness offset (-100 to 100). 0 leaves the picture unchanged.
       int contrast;  ///< Contrast in percent (0-200). 100 leaves the picture unchanged.
       int saturation;  ///< Color saturation in percent (0-200). 100 leaves the picture unchanged.
+      ::projector::corners_t corners {};  ///< Corner offsets in tenths of a percent of the frame (-1000 to 1000).
     } projector;  ///< Projector picture placement and color options.
 
     struct {
@@ -550,6 +553,30 @@ namespace config {
    * @return Picture offset and scale within the output frame.
    */
   picture_placement_t fit_picture(float out_width, float out_height, float in_width, float in_height);
+
+  /**
+   * @brief Build the perspective mapping for the configured projector corners.
+   *
+   * @param out_width Output (encoded) frame width.
+   * @param out_height Output (encoded) frame height.
+   * @param in_width Captured picture width.
+   * @param in_height Captured picture height.
+   * @return Mapping, or std::nullopt when the corners are not moved or cannot be used.
+   */
+  std::optional<::projector::warp_t> projector_warp(float out_width, float out_height, float in_width, float in_height);
+
+  /**
+   * @brief Convert a position in the encoded frame to a position in the captured picture.
+   *
+   * @param x Horizontal position in output pixels.
+   * @param y Vertical position in output pixels.
+   * @param out_width Output (encoded) frame width.
+   * @param out_height Output (encoded) frame height.
+   * @param in_width Captured picture width.
+   * @param in_height Captured picture height.
+   * @return Position in captured pixels, clamped to the picture.
+   */
+  std::pair<float, float> frame_to_capture(float x, float y, float out_width, float out_height, float in_width, float in_height);
 
   /**
    * @brief Whether any projector color adjustment differs from its neutral value.

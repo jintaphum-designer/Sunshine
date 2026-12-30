@@ -2839,6 +2839,9 @@ namespace video {
       }
     }
 
+    std::shared_ptr<platf::img_t> last_img;  // most recent capture, redrawn when projector settings change
+    auto projector_generation = config::projector_generation();
+
     while (true) {
       bool requested_idr_frame = false;
 
@@ -2863,12 +2866,21 @@ namespace video {
       if (!requested_idr_frame || images->peek()) {
         if (auto img = images->pop(max_frametime)) {
           frame_timestamp = img->frame_timestamp;
+          projector_generation = config::projector_generation();
           if (session->convert(*img)) {
             BOOST_LOG(error) << "Could not convert image"sv;
             return;
           }
+          last_img = std::move(img);
         } else if (!images->running()) {
           break;
+        } else if (const auto generation = config::projector_generation(); last_img && generation != projector_generation) {
+          // Nothing changed on screen, but the picture must still follow the projector controls
+          projector_generation = generation;
+          if (session->convert(*last_img)) {
+            BOOST_LOG(error) << "Could not convert image"sv;
+            return;
+          }
         }
       }
 
@@ -2942,7 +2954,9 @@ namespace video {
       1.0f / scalar,
       scalar_tpcoords,
       display_env_logical_width,
-      display_env_logical_height
+      display_env_logical_height,
+      wd,
+      hd
     };
   }
 

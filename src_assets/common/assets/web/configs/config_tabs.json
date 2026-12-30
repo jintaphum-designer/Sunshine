@@ -73,7 +73,15 @@
       "projector_margin_bottom": 0,
       "projector_brightness": 0,
       "projector_contrast": 100,
-      "projector_saturation": 100
+      "projector_saturation": 100,
+      "projector_corner_tl_x": 0,
+      "projector_corner_tl_y": 0,
+      "projector_corner_tr_x": 0,
+      "projector_corner_tr_y": 0,
+      "projector_corner_br_x": 0,
+      "projector_corner_br_y": 0,
+      "projector_corner_bl_x": 0,
+      "projector_corner_bl_y": 0
     }
   },
   {

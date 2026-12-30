@@ -256,6 +256,9 @@ namespace input {
     int env_logical_width;  ///< Width of the full capture environment after display scaling.
     int env_logical_height;  ///< Height of the full capture environment after display scaling.
 
+    float capture_width = 0.0f;  ///< Captured picture width, or 0 when unknown.
+    float capture_height = 0.0f;  ///< Captured picture height, or 0 when unknown.
+
     /**
      * @brief Check whether the touch-port bounds are initialized.
      */

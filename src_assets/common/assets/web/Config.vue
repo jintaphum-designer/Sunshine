@@ -79,6 +79,9 @@
           <div class="alert alert-success mb-4" v-if="saved && !restarted">
             <b>{{ $t('_common.success') }}</b> {{ $t('config.apply_note') }}
           </div>
+          <div class="alert alert-success mb-4" v-if="appliedLive">
+            <b>{{ $t('_common.success') }}</b> {{ $t('config.applied_live_note') }}
+          </div>
           <div class="alert alert-success mb-4" v-if="restarted">
             <b>{{ $t('_common.success') }}</b> {{ $t('config.restart_note') }}
           </div>
@@ -222,6 +225,10 @@
         platform: "",
         saved: false,
         restarted: false,
+        // Saved settings that took effect without restarting Sunshine
+        appliedLive: false,
+        // Settings the running Sunshine uses, to tell whether a save needs a restart
+        runningConfig: null,
         config: null,
         updateDefaults: {},
         currentTab: "general",
@@ -335,6 +342,7 @@
               }
             });
           });
+          this.runningConfig = this.serialize();
         });
     },
     methods: {
@@ -369,6 +377,7 @@
       save() {
         this.saved = false;
         this.restarted = false;
+        this.appliedLive = false;
 
         // The port input is unmounted when the user leaves Network.
         const port = Number(this.config.port);
@@ -387,6 +396,7 @@
 
         // create a temp copy of this.config to use for the post request
         let config = this.serialize();
+        const savedConfig = this.serialize();
 
         // delete default values from this.config
         this.tabs.forEach(tab => {
@@ -403,8 +413,12 @@
             'Content-Type': 'application/json'
           },
           body: JSON.stringify(config),
-        }).then((r) => {
+        }).then(async (r) => {
           if (r.status === 200) {
+            if (await this.applyLive(savedConfig)) {
+              this.appliedLive = true
+              return true
+            }
             this.saved = true
             return this.saved
           }
@@ -413,12 +427,42 @@
           }
         });
       },
+      /**
+       * @brief Apply saved settings to the running Sunshine when only projector settings changed.
+       * @param {object} savedConfig Settings that were just saved.
+       * @return {Promise<boolean>} Whether the settings are in use without a restart.
+       */
+      async applyLive(savedConfig) {
+        const running = this.runningConfig ?? {};
+        const changed = [...new Set([...Object.keys(running), ...Object.keys(savedConfig)])]
+          .filter(key => !configValuesEqual(savedConfig[key], running[key]));
+        if (this.platform !== 'windows' || changed.length === 0 || !changed.every(key => key.startsWith('projector_'))) {
+          return false;
+        }
+
+        const projector = Object.fromEntries(Object.entries(savedConfig)
+          .filter(([key]) => key.startsWith('projector_'))
+          .map(([key, value]) => [key, Number(value)]));
+        try {
+          const response = await apiFetch('./api/projector', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(projector),
+          });
+          if (response.status !== 200) return false;
+        } catch {
+          return false;
+        }
+        this.runningConfig = savedConfig;
+        return true;
+      },
       apply() {
         this.saved = this.restarted = false;
         let saved = this.save();
 
         saved.then((result) => {
-          if (result === true) {
+          if (result === true && !this.appliedLive) {
+            this.runningConfig = this.serialize();
             this.restarted = true;
             setTimeout(() => {
               this.saved = this.restarted = false;

@@ -27,6 +27,7 @@ extern "C" {
 // local includes
 #include "display.h"
 #include "misc.h"
+#include "projector_warp.h"
 #include "src/config.h"
 #include "src/logging.h"
 #include "src/nvenc/nvenc_config.h"
@@ -154,6 +155,8 @@ namespace platf::dxgi {
   blob_t cursor_ps_hlsl;  ///< Cursor ps hlsl.
   blob_t cursor_ps_normalize_white_hlsl;  ///< Cursor ps normalize white hlsl.
   blob_t cursor_vs_hlsl;  ///< Cursor vs hlsl.
+  blob_t projector_warp_ps_hlsl;  ///< Projector corner-pin ps hlsl.
+  blob_t projector_warp_vs_hlsl;  ///< Projector corner-pin vs hlsl.
 
   fp16_transfer_e select_fp16_transfer(DXGI_FORMAT format, bool hdr, bool gamma_encoded_sdr) {
     using enum fp16_transfer_e;
@@ -590,7 +593,12 @@ namespace platf::dxgi {
         }
 
         // Draw captured frame
-        draw(img_ctx.encoder_input_res, out_Y_or_YUV_viewports, out_UV_viewport);
+        if (projector_warp && draw_projector_warp(img_ctx.encoder_input_res.get(), img.format)) {
+          ID3D11ShaderResourceView *warped = projector_warp_pass.output();
+          draw(warped, out_Y_or_YUV_viewports, out_UV_viewport);
+        } else {
+          draw(img_ctx.encoder_input_res, out_Y_or_YUV_viewports, out_UV_viewport);
+        }
 
         // Release encoder mutex to allow capture code to reuse this image
         img_ctx.encoder_mutex->ReleaseSync(0);
@@ -625,7 +633,18 @@ namespace platf::dxgi {
       const bool unorm_output = !(format == DXGI_FORMAT_AYUV || format == DXGI_FORMAT_R16_UINT || format == DXGI_FORMAT_Y410);
       const auto projector = config::get_projector();
       const bool color_adjusted = projector.brightness != 0 || projector.contrast != 100 || projector.saturation != 100;
-      if (unorm_output && color_adjusted) {
+      if (projector_warp) {
+        // The corner-pin pass adjusts colors itself, which keeps the area around the picture black
+        const auto &weights = color_vectors->color_vec_y;
+        const float weight_sum = weights[0] + weights[1] + weights[2];
+        projector_warp_color = {
+          .luma_weights = {weights[0] / weight_sum, weights[1] / weight_sum, weights[2] / weight_sum},
+          .contrast = std::clamp(projector.contrast, 0, 200) / 100.0f,
+          .saturation = std::clamp(projector.saturation, 0, 200) / 100.0f,
+          .brightness = std::clamp(projector.brightness, -100, 100) / 200.0f,
+          .adjusted = color_adjusted,
+        };
+      } else if (unorm_output && color_adjusted) {
         const float contrast = std::clamp(projector.contrast, 0, 200) / 100.0f;
         const float saturation = std::clamp(projector.saturation, 0, 200) / 100.0f;
         const float brightness = std::clamp(projector.brightness, -100, 100) / 200.0f;
@@ -685,6 +704,15 @@ namespace platf::dxgi {
       auto offsetX = placement.offset_x;
       auto offsetY = placement.offset_y;
 
+      // With moved corners, a first pass places the picture inside a frame-sized texture
+      projector_warp = projector_warp_available ? config::projector_warp((float) out_width, (float) out_height, in_width, in_height) : std::nullopt;
+      if (projector_warp) {
+        out_width_f = (float) out_width;
+        out_height_f = (float) out_height;
+        offsetX = 0.0f;
+        offsetY = 0.0f;
+      }
+
       out_Y_or_YUV_viewports[0] = {offsetX, offsetY, out_width_f, out_height_f, 0.0f, 1.0f};  // Y plane
       out_Y_or_YUV_viewports[1] = out_Y_or_YUV_viewports[0];  // U plane
       out_Y_or_YUV_viewports[1].TopLeftY += out_height;
@@ -708,7 +736,48 @@ namespace platf::dxgi {
         return -1;
       }
       device_ctx->VSSetConstantBuffers(0, 1, &subsample_offset);
+
+      // The corner-pin pass already undoes the display rotation
+      const std::array<int32_t, 16 / sizeof(int32_t)> rotation_data {projector_warp ? 0 : rotation_steps()};  // aligned to 16-byte
+      auto rotation = make_buffer(device.get(), rotation_data);
+      if (!rotation) {
+        BOOST_LOG(error) << "Failed to create display rotation vertex constant buffer";
+        return -1;
+      }
+      device_ctx->VSSetConstantBuffers(1, 1, &rotation);
       return 0;
+    }
+
+    /**
+     * @brief Get the rotation from upright to captured texture coordinates.
+     *
+     * @return Number of 90 degree steps.
+     */
+    int32_t rotation_steps() const {
+      return display->display_rotation == DXGI_MODE_ROTATION_UNSPECIFIED ? 0 : 1 - static_cast<int32_t>(display->display_rotation);
+    }
+
+    /**
+     * @brief Place the captured picture inside the frame using the projector corners.
+     *
+     * Falls back to the regular rectangular placement when the GPU rejects the pass.
+     * @param input Captured picture.
+     * @param input_format Pixel format of the captured picture.
+     * @return `true` when `projector_warp_pass` holds the frame to encode.
+     */
+    bool draw_projector_warp(ID3D11ShaderResourceView *input, DXGI_FORMAT input_format) {
+      const auto status = projector_warp_pass.draw(device.get(), device_ctx.get(), input, input_format, out_frame_width, out_frame_height, *projector_warp, rotation_steps(), projector_warp_color);
+      if (SUCCEEDED(status)) {
+        return true;
+      }
+      BOOST_LOG(error) << "Projector corner placement failed, using the rectangular placement instead: "sv << util::log_hex(status);
+      projector_warp_available = false;
+      update_placement();
+      if (last_colorspace) {
+        apply_colorspace(*last_colorspace);
+      }
+      rtvs_cleared = false;
+      return false;
     }
 
     /**
@@ -824,19 +893,17 @@ namespace platf::dxgi {
       out_frame_width = width;
       out_frame_height = height;
       projector_generation_seen = config::projector_generation();
+      status = projector_warp_pass.init(device.get(), projector_warp_vs_hlsl.get(), projector_warp_ps_hlsl.get());
+      projector_warp_available = SUCCEEDED(status);
+      if (!projector_warp_available) {
+        BOOST_LOG(warning) << "Projector corner placement is unavailable: "sv << util::log_hex(status);
+      }
       if (update_placement()) {
         return -1;
       }
-
-      {
-        int32_t rotation_modifier = display->display_rotation == DXGI_MODE_ROTATION_UNSPECIFIED ? 0 : display->display_rotation - 1;
-        std::array<int32_t, 16 / sizeof(int32_t)> rotation_data {-rotation_modifier};  // aligned to 16-byte
-        auto rotation = make_buffer(device.get(), rotation_data);
-        if (!rotation) {
-          BOOST_LOG(error) << "Failed to create display rotation vertex constant buffer";
-          return -1;
-        }
-        device_ctx->VSSetConstantBuffers(1, 1, &rotation);
+      if (projector_warp && last_colorspace) {
+        // Colors were set up before knowing that the corner-pin pass takes care of them
+        apply_colorspace(*last_colorspace);
       }
 
       DXGI_FORMAT rtv_Y_or_YUV_format = DXGI_FORMAT_UNKNOWN;
@@ -1167,6 +1234,10 @@ namespace platf::dxgi {
     std::optional<::video::sunshine_colorspace_t> last_colorspace;  ///< Colorspace last applied, reused when projector colors change.
     int out_frame_width = 0;  ///< Encoder frame width used for picture placement.
     int out_frame_height = 0;  ///< Encoder frame height used for picture placement.
+    projector_warp_pass_t projector_warp_pass;  ///< Pass that places the picture using the projector corners.
+    projector_warp_pass_t::color_t projector_warp_color;  ///< Color adjustment applied by the corner-pin pass.
+    std::optional<::projector::warp_t> projector_warp;  ///< Active corner placement, if any.
+    bool projector_warp_available = false;  ///< Whether the corner-pin shaders are ready.
     std::uint32_t projector_generation_seen = 0;  ///< Projector settings generation applied to the current placement and colors.
 
     blend_t blend_disable;  ///< Blend disable.
@@ -2293,6 +2364,8 @@ namespace platf::dxgi {
     compile_pixel_shader_helper(cursor_ps);
     compile_pixel_shader_helper(cursor_ps_normalize_white);
     compile_vertex_shader_helper(cursor_vs);
+    compile_pixel_shader_helper(projector_warp_ps);
+    compile_vertex_shader_helper(projector_warp_vs);
 
     BOOST_LOG(info) << "Compiled shaders"sv;
 

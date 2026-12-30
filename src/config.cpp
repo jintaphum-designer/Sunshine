@@ -735,6 +735,7 @@ namespace config {
       0,  // brightness
       100,  // contrast
       100,  // saturation
+      {},  // corners
     },  // projector
     {
       "superfast"s,  // preset
@@ -1698,6 +1699,9 @@ namespace config {
       video.projector.brightness = std::clamp(projector.brightness, -100, 100);
       video.projector.contrast = std::clamp(projector.contrast, 0, 200);
       video.projector.saturation = std::clamp(projector.saturation, 0, 200);
+      for (std::size_t i = 0; i < projector.corners.size(); ++i) {
+        video.projector.corners[i] = std::clamp(projector.corners[i], -1000, 1000);
+      }
     }
     projector_generation_counter.fetch_add(1, std::memory_order_release);
   }
@@ -1730,6 +1734,32 @@ namespace config {
       left + std::max(0.0f, avail_width - in_width * scalar) / 2.0f,
       top + std::max(0.0f, avail_height - in_height * scalar) / 2.0f,
       scalar,
+    };
+  }
+
+  std::optional<::projector::warp_t> projector_warp(float out_width, float out_height, float in_width, float in_height) {
+    if (out_width <= 0.0f || out_height <= 0.0f) {
+      return std::nullopt;
+    }
+    const auto placement = fit_picture(out_width, out_height, in_width, in_height);
+    const ::projector::rect_t picture {
+      placement.offset_x / out_width,
+      placement.offset_y / out_height,
+      in_width * placement.scalar / out_width,
+      in_height * placement.scalar / out_height,
+    };
+    return ::projector::make_warp(picture, get_projector().corners);
+  }
+
+  std::pair<float, float> frame_to_capture(float x, float y, float out_width, float out_height, float in_width, float in_height) {
+    if (const auto warp = projector_warp(out_width, out_height, in_width, in_height)) {
+      const auto point = ::projector::to_picture(*warp, {x / out_width, y / out_height});
+      return {static_cast<float>(point.x * in_width), static_cast<float>(point.y * in_height)};
+    }
+    const auto placement = fit_picture(out_width, out_height, in_width, in_height);
+    return {
+      std::clamp((x - placement.offset_x) / placement.scalar, 0.0f, in_width),
+      std::clamp((y - placement.offset_y) / placement.scalar, 0.0f, in_height),
     };
   }
 
@@ -1833,6 +1863,14 @@ namespace config {
     int_between_f(vars, "projector_brightness", video.projector.brightness, {-100, 100});
     int_between_f(vars, "projector_contrast", video.projector.contrast, {0, 200});
     int_between_f(vars, "projector_saturation", video.projector.saturation, {0, 200});
+    int_between_f(vars, "projector_corner_tl_x", video.projector.corners[0], {-1000, 1000});
+    int_between_f(vars, "projector_corner_tl_y", video.projector.corners[1], {-1000, 1000});
+    int_between_f(vars, "projector_corner_tr_x", video.projector.corners[2], {-1000, 1000});
+    int_between_f(vars, "projector_corner_tr_y", video.projector.corners[3], {-1000, 1000});
+    int_between_f(vars, "projector_corner_br_x", video.projector.corners[4], {-1000, 1000});
+    int_between_f(vars, "projector_corner_br_y", video.projector.corners[5], {-1000, 1000});
+    int_between_f(vars, "projector_corner_bl_x", video.projector.corners[6], {-1000, 1000});
+    int_between_f(vars, "projector_corner_bl_y", video.projector.corners[7], {-1000, 1000});
 
     std::string max_stream_resolution;
     string_f(vars, "max_stream_resolution", max_stream_resolution);

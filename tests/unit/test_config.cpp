@@ -589,6 +589,60 @@ TEST(ConfigProjector, SetProjectorClampsAndBumpsGeneration) {
 }
 
 /**
+ * @brief Verify client positions follow the projector margins and corners.
+ */
+TEST(ConfigProjector, MapsFramePositionsToTheCapturedPicture) {
+  const auto original_video = config::video;
+  const auto restore_video = util::fail_guard([original_video]() {
+    config::video = original_video;
+  });
+
+  // A left margin leaves the picture against the right edge
+  config::video.projector = {20, 0, 0, 0, 0, 100, 100};
+  auto position = config::frame_to_capture(1000.0f, 500.0f, 1000.0f, 1000.0f, 2000.0f, 2000.0f);
+  EXPECT_NEAR(position.first, 2000.0f, 0.01f);
+  EXPECT_NEAR(position.second, 1000.0f, 0.01f);
+  position = config::frame_to_capture(0.0f, 0.0f, 1000.0f, 1000.0f, 2000.0f, 2000.0f);
+  EXPECT_NEAR(position.first, 0.0f, 0.01f);
+  EXPECT_NEAR(position.second, 0.0f, 0.01f);
+
+  // Each moved corner maps to the matching corner of the captured picture
+  config::video.projector = {0, 0, 0, 0, 0, 100, 100, {100, 150, -50, 50, -120, -80, 60, -30}};
+  const std::array<std::array<float, 4>, 4> corners {{
+    {100.0f, 150.0f, 0.0f, 0.0f},
+    {950.0f, 50.0f, 1920.0f, 0.0f},
+    {880.0f, 920.0f, 1920.0f, 1080.0f},
+    {60.0f, 970.0f, 0.0f, 1080.0f},
+  }};
+  for (const auto &[x, y, expected_x, expected_y] : corners) {
+    // 16:9 capture in a frame of the same shape, so only the corners move it
+    position = config::frame_to_capture(x * 1.6f, y * 0.9f, 1600.0f, 900.0f, 1920.0f, 1080.0f);
+    EXPECT_NEAR(position.first, expected_x, 0.5f);
+    EXPECT_NEAR(position.second, expected_y, 0.5f);
+  }
+}
+
+/**
+ * @brief Verify corners that cannot hold a picture are ignored.
+ */
+TEST(ConfigProjector, IgnoresUnusableCorners) {
+  const auto original_video = config::video;
+  const auto restore_video = util::fail_guard([original_video]() {
+    config::video = original_video;
+  });
+
+  config::video.projector = {0, 0, 0, 0, 0, 100, 100};
+  EXPECT_FALSE(config::projector_warp(1600.0f, 900.0f, 1920.0f, 1080.0f));
+
+  // Top-left dragged past the opposite side
+  config::video.projector.corners = {900, 900, 0, 0, 0, 0, 0, 0};
+  EXPECT_FALSE(config::projector_warp(1600.0f, 900.0f, 1920.0f, 1080.0f));
+
+  config::video.projector.corners = {100, 0, 0, 0, 0, 0, 0, 0};
+  EXPECT_TRUE(config::projector_warp(1600.0f, 900.0f, 1920.0f, 1080.0f));
+}
+
+/**
  * @brief Verify accepted Web UI base paths are normalized without a trailing slash.
  */
 TEST(ConfigWebUiBasePathTest, NormalizesAcceptedPaths) {

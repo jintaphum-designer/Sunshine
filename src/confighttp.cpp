@@ -1587,7 +1587,15 @@ namespace confighttp {
    *   "projector_margin_bottom": 5,
    *   "projector_brightness": 0,
    *   "projector_contrast": 100,
-   *   "projector_saturation": 100
+   *   "projector_saturation": 100,
+   *   "projector_corner_tl_x": 0,
+   *   "projector_corner_tl_y": 0,
+   *   "projector_corner_tr_x": 0,
+   *   "projector_corner_tr_y": 0,
+   *   "projector_corner_br_x": 0,
+   *   "projector_corner_br_y": 0,
+   *   "projector_corner_bl_x": 0,
+   *   "projector_corner_bl_y": 0
    * }
    * @endcode
    * Missing fields keep their current value. Values are clamped to their valid ranges and are not saved to the
@@ -1621,6 +1629,14 @@ namespace confighttp {
       projector.brightness = input_tree.value("projector_brightness", projector.brightness);
       projector.contrast = input_tree.value("projector_contrast", projector.contrast);
       projector.saturation = input_tree.value("projector_saturation", projector.saturation);
+      projector.corners[0] = input_tree.value("projector_corner_tl_x", projector.corners[0]);
+      projector.corners[1] = input_tree.value("projector_corner_tl_y", projector.corners[1]);
+      projector.corners[2] = input_tree.value("projector_corner_tr_x", projector.corners[2]);
+      projector.corners[3] = input_tree.value("projector_corner_tr_y", projector.corners[3]);
+      projector.corners[4] = input_tree.value("projector_corner_br_x", projector.corners[4]);
+      projector.corners[5] = input_tree.value("projector_corner_br_y", projector.corners[5]);
+      projector.corners[6] = input_tree.value("projector_corner_bl_x", projector.corners[6]);
+      projector.corners[7] = input_tree.value("projector_corner_bl_y", projector.corners[7]);
       config::set_projector(projector);
 
       nlohmann::json output_tree;

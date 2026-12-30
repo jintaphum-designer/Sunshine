@@ -60,6 +60,32 @@ describe('configuration defaults', () => {
     return { wrapper, save }
   }
 
+  it('applies projector-only changes without offering a restart', async () => {
+    const { wrapper } = await mountConfig({ platform: 'windows', projector_margin_top: '10' })
+    wrapper.vm.config.projector_margin_top = 15
+    expect(await wrapper.vm.save()).toBe(true)
+    expect(fetch.mock.lastCall[0]).toBe('./api/projector')
+    expect(JSON.parse(fetch.mock.lastCall[1].body).projector_margin_top).toBe(15)
+    expect(wrapper.vm.saved).toBe(false)
+    expect(wrapper.vm.appliedLive).toBe(true)
+    expect(wrapper.text()).toContain('config.applied_live_note')
+    expect(wrapper.text()).not.toContain('_common.apply')
+    wrapper.unmount()
+  })
+
+  it('still offers a restart when another setting changed too', async () => {
+    const { wrapper } = await mountConfig({ platform: 'windows' })
+    Object.assign(wrapper.vm.config, { projector_margin_top: 15, sunshine_name: 'Office' })
+    expect(await wrapper.vm.save()).toBe(true)
+    expect(fetch.mock.lastCall[0]).toBe('./api/config')
+    expect(wrapper.vm.saved).toBe(true)
+    // A later projector-only edit must not hide the restart that is still needed
+    wrapper.vm.config.projector_margin_top = 20
+    await wrapper.vm.save()
+    expect(wrapper.vm.saved).toBe(true)
+    wrapper.unmount()
+  })
+
   it.each(['"50000"', '"0xc350"', '0xc350'])('allows unrelated edits with port %s', async port => {
     const { wrapper } = await mountConfig({ port })
     await wrapper.get('#sunshine_name').setValue('Office')

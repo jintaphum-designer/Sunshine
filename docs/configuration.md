@@ -2020,6 +2020,206 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
     </tr>
 </table>
 
+### projector_corner_tl_x
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Horizontal offset of the top left corner of the picture, in tenths of a percent of the frame
+            width (-1000 to 1000). The picture is drawn in perspective between its four corners. Corners that would
+            fold the picture over itself are ignored. Windows hardware capture only.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            0
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            projector_corner_tl_x = 25
+            @endcode</td>
+    </tr>
+</table>
+
+### projector_corner_tl_y
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Vertical offset of the top left corner of the picture, in tenths of a percent of the frame
+            height (-1000 to 1000). The picture is drawn in perspective between its four corners. Corners that would
+            fold the picture over itself are ignored. Windows hardware capture only.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            0
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            projector_corner_tl_y = 25
+            @endcode</td>
+    </tr>
+</table>
+
+### projector_corner_tr_x
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Horizontal offset of the top right corner of the picture, in tenths of a percent of the frame
+            width (-1000 to 1000). The picture is drawn in perspective between its four corners. Corners that would
+            fold the picture over itself are ignored. Windows hardware capture only.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            0
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            projector_corner_tr_x = 25
+            @endcode</td>
+    </tr>
+</table>
+
+### projector_corner_tr_y
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Vertical offset of the top right corner of the picture, in tenths of a percent of the frame
+            height (-1000 to 1000). The picture is drawn in perspective between its four corners. Corners that would
+            fold the picture over itself are ignored. Windows hardware capture only.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            0
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            projector_corner_tr_y = 25
+            @endcode</td>
+    </tr>
+</table>
+
+### projector_corner_br_x
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Horizontal offset of the bottom right corner of the picture, in tenths of a percent of the frame
+            width (-1000 to 1000). The picture is drawn in perspective between its four corners. Corners that would
+            fold the picture over itself are ignored. Windows hardware capture only.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            0
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            projector_corner_br_x = 25
+            @endcode</td>
+    </tr>
+</table>
+
+### projector_corner_br_y
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Vertical offset of the bottom right corner of the picture, in tenths of a percent of the frame
+            height (-1000 to 1000). The picture is drawn in perspective between its four corners. Corners that would
+            fold the picture over itself are ignored. Windows hardware capture only.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            0
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            projector_corner_br_y = 25
+            @endcode</td>
+    </tr>
+</table>
+
+### projector_corner_bl_x
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Horizontal offset of the bottom left corner of the picture, in tenths of a percent of the frame
+            width (-1000 to 1000). The picture is drawn in perspective between its four corners. Corners that would
+            fold the picture over itself are ignored. Windows hardware capture only.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            0
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            projector_corner_bl_x = 25
+            @endcode</td>
+    </tr>
+</table>
+
+### projector_corner_bl_y
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Vertical offset of the bottom left corner of the picture, in tenths of a percent of the frame
+            height (-1000 to 1000). The picture is drawn in perspective between its four corners. Corners that would
+            fold the picture over itself are ignored. Windows hardware capture only.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            0
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            projector_corner_bl_y = 25
+            @endcode</td>
+    </tr>
+</table>
+
 ## Network
 
 ### upnp
