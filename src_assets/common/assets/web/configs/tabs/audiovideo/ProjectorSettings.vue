@@ -265,9 +265,9 @@ const sliders = [
         <div class="form-label mb-0">{{ $t(`config.projector_corner_${name}`) }}</div>
         <div class="input-group input-group-sm">
           <span class="input-group-text">X</span>
-          <input type="number" class="form-control" min="-1000" max="1000" step="1" :id="CORNER_KEYS[i * 2]" v-model.number="config[CORNER_KEYS[i * 2]]" :aria-label="`${$t(`config.projector_corner_${name}`)} X`" />
+          <input type="number" class="form-control" min="-1000" max="1000" step="1" :id="CORNER_KEYS[i * 2]" v-model.number="config[CORNER_KEYS[i * 2]]" :aria-label="$t(`config.${CORNER_KEYS[i * 2]}`)" />
           <span class="input-group-text">Y</span>
-          <input type="number" class="form-control" min="-1000" max="1000" step="1" :id="CORNER_KEYS[i * 2 + 1]" v-model.number="config[CORNER_KEYS[i * 2 + 1]]" :aria-label="`${$t(`config.projector_corner_${name}`)} Y`" />
+          <input type="number" class="form-control" min="-1000" max="1000" step="1" :id="CORNER_KEYS[i * 2 + 1]" v-model.number="config[CORNER_KEYS[i * 2 + 1]]" :aria-label="$t(`config.${CORNER_KEYS[i * 2 + 1]}`)" />
         </div>
       </div>
     </div>
