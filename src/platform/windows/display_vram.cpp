@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <optional>
 #include <span>
 #include <utility>
 
@@ -517,6 +519,20 @@ namespace platf::dxgi {
         }
       }
 
+      // Pick up projector settings changed from the Web UI while streaming
+      const auto generation = config::projector_generation();
+      if (generation != projector_generation_seen && out_frame_width > 0) {
+        projector_generation_seen = generation;
+        if (update_placement()) {
+          return -1;
+        }
+        if (last_colorspace) {
+          apply_colorspace(*last_colorspace);
+        }
+        // The picture may have moved: repaint the padding black on the next draw
+        rtvs_cleared = false;
+      }
+
       auto &img = (img_d3d_t &) img_base;
       if (!img.blank) {
         auto &img_ctx = img_ctx_map[img.id];
@@ -560,7 +576,15 @@ namespace platf::dxgi {
         if (!rtvs_cleared) {
           auto black = create_black_texture_for_rtv_clear();
           if (black) {
+            if (color_matrix_neutral) {
+              device_ctx->VSSetConstantBuffers(3, 1, &color_matrix_neutral);
+              device_ctx->PSSetConstantBuffers(0, 1, &color_matrix_neutral);
+            }
             draw(black, out_Y_or_YUV_viewports_for_clear, out_UV_viewport_for_clear);
+            if (color_matrix) {
+              device_ctx->VSSetConstantBuffers(3, 1, &color_matrix);
+              device_ctx->PSSetConstantBuffers(0, 1, &color_matrix);
+            }
           }
           rtvs_cleared = true;
         }
@@ -584,6 +608,7 @@ namespace platf::dxgi {
      * @param colorspace Colorimetry information used for conversion or encoding.
      */
     void apply_colorspace(const ::video::sunshine_colorspace_t &colorspace) {
+      last_colorspace = colorspace;
       auto color_vectors = ::video::color_vectors_from_colorspace(colorspace, true);
 
       if (format == DXGI_FORMAT_AYUV || format == DXGI_FORMAT_R16_UINT || format == DXGI_FORMAT_Y410) {
@@ -595,7 +620,39 @@ namespace platf::dxgi {
         return;
       }
 
-      auto color_matrix = make_buffer(device.get(), *color_vectors);
+      ::video::color_t adjusted_vectors = *color_vectors;
+      // Integer render targets are not clamped by the hardware, so color adjustments are limited to UNORM outputs
+      const bool unorm_output = !(format == DXGI_FORMAT_AYUV || format == DXGI_FORMAT_R16_UINT || format == DXGI_FORMAT_Y410);
+      const auto projector = config::get_projector();
+      const bool color_adjusted = projector.brightness != 0 || projector.contrast != 100 || projector.saturation != 100;
+      if (unorm_output && color_adjusted) {
+        const float contrast = std::clamp(projector.contrast, 0, 200) / 100.0f;
+        const float saturation = std::clamp(projector.saturation, 0, 200) / 100.0f;
+        const float brightness = std::clamp(projector.brightness, -100, 100) / 200.0f;
+
+        // Y = dot(m, rgb) + w. The luma scale equals the sum of the RGB weights because Kr + Kg + Kb == 1.
+        auto &y = adjusted_vectors.color_vec_y;
+        const float y_mult = y[0] + y[1] + y[2];
+        const float y_mid_gray = 0.5f * y_mult + y[3];
+        for (int i = 0; i < 3; ++i) {
+          y[i] *= contrast;
+        }
+        y[3] = contrast * y[3] + (1.0f - contrast) * y_mid_gray + brightness * y_mult;
+
+        // Chroma is zero for gray, so only the RGB weights need scaling
+        for (int i = 0; i < 3; ++i) {
+          adjusted_vectors.color_vec_u[i] *= contrast * saturation;
+          adjusted_vectors.color_vec_v[i] *= contrast * saturation;
+        }
+        BOOST_LOG(info) << "Projector color adjustment: brightness "sv << projector.brightness
+                        << ", contrast "sv << projector.contrast << "%, saturation "sv
+                        << projector.saturation << '%';
+      }
+
+      // Keep an unadjusted matrix so the padding bars stay black whatever the brightness
+      color_matrix_neutral = make_buffer(device.get(), *color_vectors);
+
+      auto color_matrix = make_buffer(device.get(), adjusted_vectors);
       if (!color_matrix) {
         BOOST_LOG(warning) << "Failed to create color matrix"sv;
         return;
@@ -604,6 +661,54 @@ namespace platf::dxgi {
       device_ctx->VSSetConstantBuffers(3, 1, &color_matrix);
       device_ctx->PSSetConstantBuffers(0, 1, &color_matrix);
       this->color_matrix = std::move(color_matrix);
+    }
+
+    /**
+     * @brief Compute where the captured picture goes inside the encoder frame from the projector margins.
+     *
+     * @return 0 on success; -1 when a GPU buffer cannot be created.
+     */
+    int update_placement() {
+      const auto out_width = out_frame_width;
+      const auto out_height = out_frame_height;
+
+      float in_width = display->width;
+      float in_height = display->height;
+
+      // Ensure aspect ratio is maintained, honoring the projector margins (centered when none are set)
+      const auto placement = config::fit_picture((float) out_width, (float) out_height, in_width, in_height);
+      auto scalar = placement.scalar;
+      auto out_width_f = in_width * scalar;
+      auto out_height_f = in_height * scalar;
+
+      // result is always positive
+      auto offsetX = placement.offset_x;
+      auto offsetY = placement.offset_y;
+
+      out_Y_or_YUV_viewports[0] = {offsetX, offsetY, out_width_f, out_height_f, 0.0f, 1.0f};  // Y plane
+      out_Y_or_YUV_viewports[1] = out_Y_or_YUV_viewports[0];  // U plane
+      out_Y_or_YUV_viewports[1].TopLeftY += out_height;
+      out_Y_or_YUV_viewports[2] = out_Y_or_YUV_viewports[1];  // V plane
+      out_Y_or_YUV_viewports[2].TopLeftY += out_height;
+
+      out_Y_or_YUV_viewports_for_clear[0] = {0, 0, (float) out_width, (float) out_height, 0.0f, 1.0f};  // Y plane
+      out_Y_or_YUV_viewports_for_clear[1] = out_Y_or_YUV_viewports_for_clear[0];  // U plane
+      out_Y_or_YUV_viewports_for_clear[1].TopLeftY += out_height;
+      out_Y_or_YUV_viewports_for_clear[2] = out_Y_or_YUV_viewports_for_clear[1];  // V plane
+      out_Y_or_YUV_viewports_for_clear[2].TopLeftY += out_height;
+
+      out_UV_viewport = {offsetX / 2, offsetY / 2, out_width_f / 2, out_height_f / 2, 0.0f, 1.0f};
+      out_UV_viewport_for_clear = {0, 0, (float) out_width / 2, (float) out_height / 2, 0.0f, 1.0f};
+
+      std::array<float, 16 / sizeof(float)> subsample_offset_in {1.0f / (float) out_width_f, 1.0f / (float) out_height_f};  // aligned to 16-byte
+      subsample_offset = make_buffer(device.get(), subsample_offset_in);
+
+      if (!subsample_offset) {
+        BOOST_LOG(error) << "Failed to create subsample offset vertex constant buffer";
+        return -1;
+      }
+      device_ctx->VSSetConstantBuffers(0, 1, &subsample_offset);
+      return 0;
     }
 
     /**
@@ -716,44 +821,12 @@ namespace platf::dxgi {
 #undef create_vertex_shader_helper
 #undef create_pixel_shader_helper
 
-      auto out_width = width;
-      auto out_height = height;
-
-      float in_width = display->width;
-      float in_height = display->height;
-
-      // Ensure aspect ratio is maintained
-      auto scalar = std::fminf(out_width / in_width, out_height / in_height);
-      auto out_width_f = in_width * scalar;
-      auto out_height_f = in_height * scalar;
-
-      // result is always positive
-      auto offsetX = (out_width - out_width_f) / 2;
-      auto offsetY = (out_height - out_height_f) / 2;
-
-      out_Y_or_YUV_viewports[0] = {offsetX, offsetY, out_width_f, out_height_f, 0.0f, 1.0f};  // Y plane
-      out_Y_or_YUV_viewports[1] = out_Y_or_YUV_viewports[0];  // U plane
-      out_Y_or_YUV_viewports[1].TopLeftY += out_height;
-      out_Y_or_YUV_viewports[2] = out_Y_or_YUV_viewports[1];  // V plane
-      out_Y_or_YUV_viewports[2].TopLeftY += out_height;
-
-      out_Y_or_YUV_viewports_for_clear[0] = {0, 0, (float) out_width, (float) out_height, 0.0f, 1.0f};  // Y plane
-      out_Y_or_YUV_viewports_for_clear[1] = out_Y_or_YUV_viewports_for_clear[0];  // U plane
-      out_Y_or_YUV_viewports_for_clear[1].TopLeftY += out_height;
-      out_Y_or_YUV_viewports_for_clear[2] = out_Y_or_YUV_viewports_for_clear[1];  // V plane
-      out_Y_or_YUV_viewports_for_clear[2].TopLeftY += out_height;
-
-      out_UV_viewport = {offsetX / 2, offsetY / 2, out_width_f / 2, out_height_f / 2, 0.0f, 1.0f};
-      out_UV_viewport_for_clear = {0, 0, (float) out_width / 2, (float) out_height / 2, 0.0f, 1.0f};
-
-      std::array<float, 16 / sizeof(float)> subsample_offset_in {1.0f / (float) out_width_f, 1.0f / (float) out_height_f};  // aligned to 16-byte
-      subsample_offset = make_buffer(device.get(), subsample_offset_in);
-
-      if (!subsample_offset) {
-        BOOST_LOG(error) << "Failed to create subsample offset vertex constant buffer";
+      out_frame_width = width;
+      out_frame_height = height;
+      projector_generation_seen = config::projector_generation();
+      if (update_placement()) {
         return -1;
       }
-      device_ctx->VSSetConstantBuffers(0, 1, &subsample_offset);
 
       {
         int32_t rotation_modifier = display->display_rotation == DXGI_MODE_ROTATION_UNSPECIFIED ? 0 : display->display_rotation - 1;
@@ -1090,6 +1163,11 @@ namespace platf::dxgi {
 
     buf_t subsample_offset;  ///< Subsample offset.
     buf_t color_matrix;  ///< Color matrix.
+    buf_t color_matrix_neutral;  ///< Color matrix without projector adjustments, used to paint the padding black.
+    std::optional<::video::sunshine_colorspace_t> last_colorspace;  ///< Colorspace last applied, reused when projector colors change.
+    int out_frame_width = 0;  ///< Encoder frame width used for picture placement.
+    int out_frame_height = 0;  ///< Encoder frame height used for picture placement.
+    std::uint32_t projector_generation_seen = 0;  ///< Projector settings generation applied to the current placement and colors.
 
     blend_t blend_disable;  ///< Blend disable.
     sampler_state_t sampler_linear;  ///< Sampler linear.

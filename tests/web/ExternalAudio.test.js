@@ -23,6 +23,7 @@ function mountAudioVideo(platform, overrides = {}) {
         DisplayOutputSelector: true,
         DisplayDeviceOptions: true,
         DisplayModesSettings: true,
+        ProjectorSettings: true,
       },
     },
   })

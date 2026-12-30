@@ -103,6 +103,9 @@ curl -u user:pass -H "X-CSRF-Token: your_token_here" \
 ## POST /api/reset-portal-token
 @copydoc confighttp::resetPortalToken()
 
+## POST /api/projector
+@copydoc confighttp::updateProjector()
+
 ## POST /api/restart
 @copydoc confighttp::restart()
 

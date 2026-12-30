@@ -1859,6 +1859,167 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
     </tr>
 </table>
 
+### projector_margin_left
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Black margin on the left side of the stream, in percent of the frame width (0-45). The picture keeps its aspect ratio and is centered in the remaining area. Windows hardware capture only.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            0
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            projector_margin_left = 10
+            @endcode</td>
+    </tr>
+</table>
+
+### projector_margin_right
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Black margin on the right side of the stream, in percent of the frame width (0-45). The picture keeps its aspect ratio and is centered in the remaining area. Windows hardware capture only.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            0
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            projector_margin_right = 10
+            @endcode</td>
+    </tr>
+</table>
+
+### projector_margin_top
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Black margin on the top side of the stream, in percent of the frame height (0-45). The picture keeps its aspect ratio and is centered in the remaining area. Windows hardware capture only.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            0
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            projector_margin_top = 15
+            @endcode</td>
+    </tr>
+</table>
+
+### projector_margin_bottom
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Black margin on the bottom side of the stream, in percent of the frame height (0-45). The picture keeps its aspect ratio and is centered in the remaining area. Windows hardware capture only.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            0
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            projector_margin_bottom = 5
+            @endcode</td>
+    </tr>
+</table>
+
+### projector_brightness
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Brightness offset applied to the stream (-100 to 100). 0 leaves the picture unchanged. Windows hardware capture only.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            0
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            projector_brightness = 10
+            @endcode</td>
+    </tr>
+</table>
+
+### projector_contrast
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Contrast of the stream in percent (0-200). 100 leaves the picture unchanged. Windows hardware capture only.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            100
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            projector_contrast = 120
+            @endcode</td>
+    </tr>
+</table>
+
+### projector_saturation
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Color saturation of the stream in percent (0-200). 100 leaves the picture unchanged. Windows hardware capture only.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            100
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            projector_saturation = 110
+            @endcode</td>
+    </tr>
+</table>
+
 ## Network
 
 ### upnp

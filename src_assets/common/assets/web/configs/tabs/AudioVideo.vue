@@ -7,6 +7,7 @@ import AudioSinkSelector from './audiovideo/AudioSinkSelector.vue'
 import DisplayOutputSelector from './audiovideo/DisplayOutputSelector.vue'
 import DisplayDeviceOptions from "./audiovideo/DisplayDeviceOptions.vue";
 import DisplayModesSettings from "./audiovideo/DisplayModesSettings.vue";
+import ProjectorSettings from "./audiovideo/ProjectorSettings.vue";
 import Checkbox from "../../Checkbox.vue";
 
 const props = defineProps({
@@ -138,6 +139,13 @@ onMounted(async () => {
 
     <!-- Display Modes -->
     <DisplayModesSettings
+        :platform="platform"
+        :config="config"
+    />
+
+    <!-- Projector picture placement and color (Windows hardware capture) -->
+    <ProjectorSettings
+        v-if="platform === 'windows'"
         :platform="platform"
         :config="config"
     />

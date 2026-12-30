@@ -7,6 +7,7 @@
 // standard includes
 #include <bitset>
 #include <chrono>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -84,6 +85,19 @@ namespace config {
 
     int max_stream_width;  ///< Maximum streamed video width; larger client requests are downscaled. 0 disables the cap.
     int max_stream_height;  ///< Maximum streamed video height; larger client requests are downscaled. 0 disables the cap.
+
+    /**
+     * @brief Projector picture adjustments applied when converting captured frames (Windows hardware capture).
+     */
+    struct projector_t {
+      int margin_left;  ///< Black margin on the left, in percent of the stream width (0-45).
+      int margin_right;  ///< Black margin on the right, in percent of the stream width (0-45).
+      int margin_top;  ///< Black margin on the top, in percent of the stream height (0-45).
+      int margin_bottom;  ///< Black margin on the bottom, in percent of the stream height (0-45).
+      int brightness;  ///< Brightness offset (-100 to 100). 0 leaves the picture unchanged.
+      int contrast;  ///< Contrast in percent (0-200). 100 leaves the picture unchanged.
+      int saturation;  ///< Color saturation in percent (0-200). 100 leaves the picture unchanged.
+    } projector;  ///< Projector picture placement and color options.
 
     struct {
       std::string sw_preset;  ///< FFmpeg software-encoder preset.
@@ -516,4 +530,53 @@ namespace config {
    * @return `true` when the resolution was capped.
    */
   bool cap_stream_resolution(int &width, int &height);
+
+  /**
+   * @brief Placement of the captured picture inside the encoded frame.
+   */
+  struct picture_placement_t {
+    float offset_x;  ///< Left edge of the picture, in output pixels.
+    float offset_y;  ///< Top edge of the picture, in output pixels.
+    float scalar;  ///< Scale applied to the captured picture.
+  };
+
+  /**
+   * @brief Fit a captured picture inside the output frame, honoring the projector margins and preserving aspect ratio.
+   *
+   * @param out_width Output (encoded) frame width.
+   * @param out_height Output (encoded) frame height.
+   * @param in_width Captured picture width.
+   * @param in_height Captured picture height.
+   * @return Picture offset and scale within the output frame.
+   */
+  picture_placement_t fit_picture(float out_width, float out_height, float in_width, float in_height);
+
+  /**
+   * @brief Whether any projector color adjustment differs from its neutral value.
+   *
+   * @return `true` when brightness, contrast or saturation is changed.
+   */
+  bool projector_color_adjusted();
+
+  /**
+   * @brief Read the projector settings in a thread-safe way.
+   *
+   * @return Copy of the current projector settings.
+   */
+  video_t::projector_t get_projector();
+
+  /**
+   * @brief Replace the projector settings while streaming, clamping each value to its valid range.
+   *
+   * Running encoders pick up the new values on their next frame.
+   * @param projector New projector settings.
+   */
+  void set_projector(const video_t::projector_t &projector);
+
+  /**
+   * @brief Counter that changes every time the projector settings are replaced at runtime.
+   *
+   * @return Current projector settings generation.
+   */
+  std::uint32_t projector_generation();
 }  // namespace config

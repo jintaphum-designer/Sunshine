@@ -533,6 +533,62 @@ INSTANTIATE_TEST_SUITE_P(
 );
 
 /**
+ * @brief Verify the projector margins place the captured picture inside the output frame.
+ */
+TEST(ConfigFitPicture, HonorsProjectorMarginsAndAspectRatio) {
+  const auto original_video = config::video;
+  const auto restore_video = util::fail_guard([original_video]() {
+    config::video = original_video;
+  });
+
+  // No margins: same result as the classic centered aspect-ratio fit
+  config::video.projector = {0, 0, 0, 0, 0, 100, 100};
+  auto placement = config::fit_picture(1280.0f, 720.0f, 1920.0f, 1080.0f);
+  EXPECT_FLOAT_EQ(placement.scalar, 1280.0f / 1920.0f);
+  EXPECT_FLOAT_EQ(placement.offset_x, 0.0f);
+  EXPECT_FLOAT_EQ(placement.offset_y, 0.0f);
+  EXPECT_FALSE(config::projector_color_adjusted());
+
+  // Top and bottom margins shrink the picture and center it horizontally in the free area
+  config::video.projector = {0, 0, 20, 5, 0, 100, 100};
+  placement = config::fit_picture(1280.0f, 720.0f, 1920.0f, 1080.0f);
+  EXPECT_FLOAT_EQ(placement.scalar, 540.0f / 1080.0f);
+  EXPECT_FLOAT_EQ(placement.offset_y, 144.0f);
+  EXPECT_FLOAT_EQ(placement.offset_x, 160.0f);
+
+  // Out-of-range margins are clamped to 45%
+  config::video.projector = {90, 0, 0, 0, 0, 100, 100};
+  placement = config::fit_picture(1000.0f, 1000.0f, 1000.0f, 1000.0f);
+  EXPECT_FLOAT_EQ(placement.offset_x, 450.0f);
+  EXPECT_FLOAT_EQ(placement.scalar, 0.55f);
+
+  config::video.projector.contrast = 120;
+  EXPECT_TRUE(config::projector_color_adjusted());
+}
+
+/**
+ * @brief Verify runtime projector updates are clamped and bump the settings generation.
+ */
+TEST(ConfigProjector, SetProjectorClampsAndBumpsGeneration) {
+  const auto original_video = config::video;
+  const auto restore_video = util::fail_guard([original_video]() {
+    config::video = original_video;
+  });
+
+  const auto generation = config::projector_generation();
+  config::set_projector({60, -5, 10, 0, 300, -1, 250});
+  EXPECT_NE(config::projector_generation(), generation);
+
+  const auto projector = config::get_projector();
+  EXPECT_EQ(projector.margin_left, 45);
+  EXPECT_EQ(projector.margin_right, 0);
+  EXPECT_EQ(projector.margin_top, 10);
+  EXPECT_EQ(projector.brightness, 100);
+  EXPECT_EQ(projector.contrast, 0);
+  EXPECT_EQ(projector.saturation, 200);
+}
+
+/**
  * @brief Verify accepted Web UI base paths are normalized without a trailing slash.
  */
 TEST(ConfigWebUiBasePathTest, NormalizesAcceptedPaths) {

@@ -1575,6 +1575,64 @@ namespace confighttp {
   }
 
   /**
+   * @brief Update the projector picture placement and colors immediately, without restarting the stream.
+   * @param response The HTTP response object.
+   * @param request The HTTP request object.
+   * The body for the POST request should be JSON serialized in the following format:
+   * @code{.json}
+   * {
+   *   "projector_margin_left": 0,
+   *   "projector_margin_right": 0,
+   *   "projector_margin_top": 15,
+   *   "projector_margin_bottom": 5,
+   *   "projector_brightness": 0,
+   *   "projector_contrast": 100,
+   *   "projector_saturation": 100
+   * }
+   * @endcode
+   * Missing fields keep their current value. Values are clamped to their valid ranges and are not saved to the
+   * configuration file; save the configuration to keep them.
+   *
+   * @api_examples{/api/projector|:| POST|:| {"projector_margin_top":15,"projector_margin_bottom":5}}
+   */
+  void updateProjector(resp_https_t response, req_https_t request) {
+    if (!check_content_type(response, request, "application/json")) {
+      return;
+    }
+    if (!authenticate(response, request)) {
+      return;
+    }
+    std::string client_id = get_client_id(request);
+    if (!validate_csrf_token(response, request, client_id)) {
+      return;
+    }
+
+    print_req(request);
+
+    std::stringstream ss;
+    ss << request->content.rdbuf();
+    try {
+      const nlohmann::json input_tree = nlohmann::json::parse(ss.str());
+      auto projector = config::get_projector();
+      projector.margin_left = input_tree.value("projector_margin_left", projector.margin_left);
+      projector.margin_right = input_tree.value("projector_margin_right", projector.margin_right);
+      projector.margin_top = input_tree.value("projector_margin_top", projector.margin_top);
+      projector.margin_bottom = input_tree.value("projector_margin_bottom", projector.margin_bottom);
+      projector.brightness = input_tree.value("projector_brightness", projector.brightness);
+      projector.contrast = input_tree.value("projector_contrast", projector.contrast);
+      projector.saturation = input_tree.value("projector_saturation", projector.saturation);
+      config::set_projector(projector);
+
+      nlohmann::json output_tree;
+      output_tree["status"] = true;
+      send_response(response, output_tree);
+    } catch (nlohmann::json::exception &e) {
+      BOOST_LOG(warning) << "Update Projector: "sv << e.what();
+      bad_request(response, e.what());
+    }
+  }
+
+  /**
    * @brief Unpair a client.
    * @param response The HTTP response object.
    * @param request The HTTP request object.
@@ -2755,6 +2813,7 @@ namespace confighttp {
     server.resource[web_ui_route("^/api/pin$")]["DELETE"] = cancelPairing;
     server.resource[web_ui_route("^/api/pin$")]["GET"] = getPendingPairings;
     server.resource[web_ui_route("^/api/pin$")]["POST"] = savePin;
+    server.resource[web_ui_route("^/api/projector$")]["POST"] = updateProjector;
     server.resource[web_ui_route("^/api/logs$")]["GET"] = getLogs;
     server.resource[web_ui_route("^/api/reset-display-device-persistence$")]["POST"] = resetDisplayDevicePersistence;
     server.resource[web_ui_route("^/api/reset-portal-token$")]["POST"] = resetPortalToken;

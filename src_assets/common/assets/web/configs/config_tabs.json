@@ -66,7 +66,14 @@
       },
       "max_bitrate": 0,
       "max_stream_resolution": "",
-      "minimum_fps_target": 0
+      "minimum_fps_target": 0,
+      "projector_margin_left": 0,
+      "projector_margin_right": 0,
+      "projector_margin_top": 0,
+      "projector_margin_bottom": 0,
+      "projector_brightness": 0,
+      "projector_contrast": 100,
+      "projector_saturation": 100
     }
   },
   {

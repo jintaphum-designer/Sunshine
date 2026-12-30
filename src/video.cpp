@@ -2906,7 +2906,8 @@ namespace video {
     float wt = config.width;
     float ht = config.height;
 
-    auto scalar = std::fminf(wt / wd, ht / hd);
+    const auto placement = config::fit_picture(wt, ht, wd, hd);
+    auto scalar = placement.scalar;
 
     // we initialize scalar_tpcoords and logical dimensions to default values in case they are not set (non-KMS)
     float scalar_tpcoords = 1.0f;
@@ -2918,11 +2919,8 @@ namespace video {
       display_env_logical_height = display->env_logical_height;
     }
 
-    auto w2 = scalar * wd;
-    auto h2 = scalar * hd;
-
-    auto offsetX = (config.width - w2) * 0.5f;
-    auto offsetY = (config.height - h2) * 0.5f;
+    auto offsetX = placement.offset_x;
+    auto offsetY = placement.offset_y;
 
     return input::touch_port_t {
       {

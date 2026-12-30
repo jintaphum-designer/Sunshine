@@ -5,13 +5,16 @@
 // standard includes
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <mutex>
 #include <thread>
 #include <unordered_map>
 #include <utility>
@@ -723,6 +726,16 @@ namespace config {
 
     0,  // max_stream_width
     0,  // max_stream_height
+
+    {
+      0,  // margin_left
+      0,  // margin_right
+      0,  // margin_top
+      0,  // margin_bottom
+      0,  // brightness
+      100,  // contrast
+      100,  // saturation
+    },  // projector
     {
       "superfast"s,  // preset
       "zerolatency"s,  // tune
@@ -1665,6 +1678,65 @@ namespace config {
     return normalized;
   }
 
+  namespace {
+    std::mutex projector_mutex;  ///< Guards runtime reads and writes of video.projector.
+    std::atomic<std::uint32_t> projector_generation_counter {0};  ///< Bumped on every runtime projector update.
+  }  // namespace
+
+  video_t::projector_t get_projector() {
+    std::scoped_lock lock {projector_mutex};
+    return video.projector;
+  }
+
+  void set_projector(const video_t::projector_t &projector) {
+    {
+      std::scoped_lock lock {projector_mutex};
+      video.projector.margin_left = std::clamp(projector.margin_left, 0, 45);
+      video.projector.margin_right = std::clamp(projector.margin_right, 0, 45);
+      video.projector.margin_top = std::clamp(projector.margin_top, 0, 45);
+      video.projector.margin_bottom = std::clamp(projector.margin_bottom, 0, 45);
+      video.projector.brightness = std::clamp(projector.brightness, -100, 100);
+      video.projector.contrast = std::clamp(projector.contrast, 0, 200);
+      video.projector.saturation = std::clamp(projector.saturation, 0, 200);
+    }
+    projector_generation_counter.fetch_add(1, std::memory_order_release);
+  }
+
+  std::uint32_t projector_generation() {
+    return projector_generation_counter.load(std::memory_order_acquire);
+  }
+
+  picture_placement_t fit_picture(float out_width, float out_height, float in_width, float in_height) {
+    const auto projector = get_projector();
+    const auto clamp_margin = [](int value) {
+      return static_cast<float>(std::clamp(value, 0, 45)) / 100.0f;
+    };
+    const float left = clamp_margin(projector.margin_left) * out_width;
+    const float right = clamp_margin(projector.margin_right) * out_width;
+    const float top = clamp_margin(projector.margin_top) * out_height;
+    const float bottom = clamp_margin(projector.margin_bottom) * out_height;
+
+    const float avail_width = std::max(1.0f, out_width - left - right);
+    const float avail_height = std::max(1.0f, out_height - top - bottom);
+
+    if (in_width <= 0.0f || in_height <= 0.0f) {
+      return {left, top, 1.0f};
+    }
+
+    // Preserve aspect ratio and center the picture inside the area left free by the margins
+    const float scalar = std::min(avail_width / in_width, avail_height / in_height);
+    return {
+      left + (avail_width - in_width * scalar) / 2.0f,
+      top + (avail_height - in_height * scalar) / 2.0f,
+      scalar,
+    };
+  }
+
+  bool projector_color_adjusted() {
+    const auto projector = get_projector();
+    return projector.brightness != 0 || projector.contrast != 100 || projector.saturation != 100;
+  }
+
   bool cap_stream_resolution(int &width, int &height) {
     if (video.max_stream_width <= 0 || video.max_stream_height <= 0 || width <= 0 || height <= 0 || (width <= video.max_stream_width && height <= video.max_stream_height)) {
       return false;
@@ -1753,6 +1825,13 @@ namespace config {
     int_between_f(vars, "mpeg2_mode", video.mpeg2_mode, {0, 2});
     int_between_f(vars, "h263p_mode", video.h263p_mode, {0, 2});
     int_f(vars, "min_threads", video.min_threads);
+    int_between_f(vars, "projector_margin_left", video.projector.margin_left, {0, 45});
+    int_between_f(vars, "projector_margin_right", video.projector.margin_right, {0, 45});
+    int_between_f(vars, "projector_margin_top", video.projector.margin_top, {0, 45});
+    int_between_f(vars, "projector_margin_bottom", video.projector.margin_bottom, {0, 45});
+    int_between_f(vars, "projector_brightness", video.projector.brightness, {-100, 100});
+    int_between_f(vars, "projector_contrast", video.projector.contrast, {0, 200});
+    int_between_f(vars, "projector_saturation", video.projector.saturation, {0, 200});
 
     std::string max_stream_resolution;
     string_f(vars, "max_stream_resolution", max_stream_resolution);
